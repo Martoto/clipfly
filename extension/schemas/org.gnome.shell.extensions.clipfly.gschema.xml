@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.clipfly" path="/org/gnome/shell/extensions/clipfly/">
+    <key name="toggle-clipboard" type="as">
+      <default>['&lt;Super&gt;v']</default>
+      <summary>Open the flyout on the clipboard history</summary>
+    </key>
+    <key name="toggle-emoji" type="as">
+      <default>['&lt;Super&gt;period']</default>
+      <summary>Open the flyout on the emoji picker</summary>
+    </key>
+    <key name="history-size" type="u">
+      <range min="1" max="500"/>
+      <default>50</default>
+      <summary>Number of unpinned items to keep</summary>
+    </key>
+    <key name="skin-tone" type="u">
+      <range min="0" max="5"/>
+      <default>0</default>
+      <summary>Emoji skin tone, 0 for the default yellow</summary>
+    </key>
+    <key name="recent" type="as">
+      <default>[]</default>
+      <summary>Recently picked emoji (e), kaomoji (k) and symbols (s), newest first, prefixed by kind</summary>
+    </key>
+    <key name="displaced-shortcuts" type="a{sas}">
+      <default>{}</default>
+      <summary>Shortcuts removed from other settings ("schema key") while the extension is enabled, restored on disable</summary>
+    </key>
+  </schema>
+</schemalist>

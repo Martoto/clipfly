@@ -1,0 +1,8 @@
+{
+    "uuid": "clipfly@martoto.github.io",
+    "name": "Clipfly",
+    "description": "Windows 11-style clipboard flyout. Super+V opens your clipboard history next to the text cursor: pick an item to paste it, pin the ones you want to keep. Super+. opens the emoji, kaomoji and symbol picker.\n\nRequires the clipflyd daemon from the project page.",
+    "shell-version": ["51"],
+    "url": "https://github.com/Martoto/clipfly",
+    "settings-schema": "org.gnome.shell.extensions.clipfly"
+}

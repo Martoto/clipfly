@@ -1,0 +1,346 @@
+/* Windows 11 flyout look. Dark by default; `.light` follows the shell's light variant. */
+
+.clipfly {
+    width: 360px;
+    height: 436px;
+    padding-bottom: 8px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background-color: rgba(44, 44, 44, 0.985);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+    color: #ffffff;
+    font-size: 10.5pt;
+}
+
+/* Tab bar; its empty area is the drag handle. */
+.clipfly-header {
+    padding: 6px 8px 0 8px;
+    spacing: 2px;
+}
+
+.clipfly-tab {
+    width: 40px;
+    height: 36px;
+    border-radius: 4px;
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.clipfly-tab:hover,
+.clipfly-chip:hover,
+.clipfly-emoji:hover,
+.clipfly-symbol:hover,
+.clipfly-text-button:hover {
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+.clipfly-tab:active,
+.clipfly-chip:active,
+.clipfly-emoji:active,
+.clipfly-symbol:active,
+.clipfly-text-button:active {
+    background-color: rgba(255, 255, 255, 0.04);
+}
+
+.clipfly-tab:focus,
+.clipfly-chip:focus,
+.clipfly-emoji:focus,
+.clipfly-symbol:focus,
+.clipfly-kaomoji:focus,
+.clipfly-text-button:focus,
+.clipfly-card:focus {
+    box-shadow: inset 0 0 0 2px #ffffff;
+}
+
+.clipfly-tab.selected {
+    color: #ffffff;
+}
+
+.clipfly-tab-icon {
+    icon-size: 16px;
+}
+
+.clipfly-tab-glyph {
+    font-size: 10pt;
+    font-weight: bold;
+}
+
+.clipfly-tab-indicator {
+    width: 16px;
+    height: 3px;
+    margin-bottom: 2px;
+    border-radius: 2px;
+}
+
+.clipfly-tab.selected .clipfly-tab-indicator {
+    background-color: -st-accent-color;
+}
+
+.clipfly-search {
+    margin: 8px 12px 2px 12px;
+    padding: 6px 10px;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background-color: rgba(255, 255, 255, 0.06);
+    box-shadow: inset 0 -1px 0 0 rgba(255, 255, 255, 0.5);
+    color: #ffffff;
+    caret-color: #ffffff;
+    selection-background-color: -st-accent-color;
+    selected-color: -st-accent-fg-color;
+}
+
+.clipfly-search:focus {
+    background-color: rgba(30, 30, 30, 0.7);
+    box-shadow: inset 0 -2px 0 0 -st-accent-color;
+}
+
+.clipfly-search StLabel {
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.clipfly-search-icon {
+    icon-size: 14px;
+    padding-right: 8px;
+    color: rgba(255, 255, 255, 0.7);
+}
+
+/* Clipboard tab */
+.clipfly-title-row {
+    padding: 8px 12px 6px 16px;
+}
+
+.clipfly-title {
+    font-weight: bold;
+}
+
+.clipfly-text-button {
+    padding: 4px 10px;
+    border-radius: 4px;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.clipfly-list {
+    padding: 0 12px 4px 12px;
+    spacing: 6px;
+}
+
+.clipfly-card {
+    padding: 10px 6px 10px 12px;
+    border-radius: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background-color: rgba(255, 255, 255, 0.055);
+}
+
+.clipfly-card:hover {
+    background-color: rgba(255, 255, 255, 0.085);
+}
+
+.clipfly-card:active {
+    background-color: rgba(255, 255, 255, 0.035);
+}
+
+.clipfly-card-text {
+    min-height: 2.8em;
+    max-height: 5.6em;
+    text-align: left;
+}
+
+.clipfly-card-actions {
+    padding-left: 6px;
+}
+
+/* Invisible until the card is pointed at or focused; a set pin stays shown. */
+.clipfly-card-action {
+    width: 26px;
+    height: 26px;
+    border-radius: 4px;
+    color: transparent;
+}
+
+.clipfly-card-action StIcon {
+    icon-size: 14px;
+}
+
+.clipfly-card:hover .clipfly-card-action,
+.clipfly-card:focus .clipfly-card-action {
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.clipfly-card .clipfly-card-action:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+}
+
+.clipfly-card .clipfly-card-action.pinned {
+    color: -st-accent-color;
+}
+
+.clipfly-empty {
+    padding: 0 40px 40px 40px;
+    spacing: 6px;
+}
+
+.clipfly-empty-title {
+    font-weight: bold;
+    text-align: center;
+}
+
+.clipfly-empty-body {
+    color: rgba(255, 255, 255, 0.7);
+    text-align: center;
+}
+
+/* Emoji, kaomoji and symbol tabs */
+.clipfly-picker-body {
+    padding: 0 12px 6px 12px;
+}
+
+.clipfly-section-title {
+    padding: 10px 4px 6px 4px;
+    font-size: 9pt;
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.clipfly-emoji,
+.clipfly-symbol {
+    width: 40px;
+    height: 40px;
+    border-radius: 4px;
+}
+
+.clipfly-emoji {
+    font-size: 16pt;
+}
+
+.clipfly-symbol {
+    font-size: 13pt;
+}
+
+.clipfly-kaomoji {
+    padding: 7px 10px;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background-color: rgba(255, 255, 255, 0.055);
+}
+
+.clipfly-kaomoji:hover {
+    background-color: rgba(255, 255, 255, 0.085);
+}
+
+.clipfly-strip {
+    margin: 0 12px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.clipfly-chip {
+    min-width: 22px;
+    height: 30px;
+    padding: 0 4px;
+    border-radius: 4px;
+    font-size: 10pt;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.clipfly-chip.selected {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+}
+
+/* Light variant */
+.clipfly.light {
+    border-color: rgba(0, 0, 0, 0.12);
+    background-color: rgba(243, 243, 243, 0.985);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.2);
+    color: rgba(0, 0, 0, 0.9);
+}
+
+.clipfly.light .clipfly-tab,
+.clipfly.light .clipfly-chip,
+.clipfly.light .clipfly-text-button {
+    color: rgba(0, 0, 0, 0.75);
+}
+
+.clipfly.light .clipfly-tab.selected,
+.clipfly.light .clipfly-chip.selected {
+    color: rgba(0, 0, 0, 0.9);
+}
+
+.clipfly.light .clipfly-tab:hover,
+.clipfly.light .clipfly-chip:hover,
+.clipfly.light .clipfly-emoji:hover,
+.clipfly.light .clipfly-symbol:hover,
+.clipfly.light .clipfly-text-button:hover,
+.clipfly.light .clipfly-chip.selected {
+    background-color: rgba(0, 0, 0, 0.06);
+}
+
+.clipfly.light .clipfly-tab:active,
+.clipfly.light .clipfly-chip:active,
+.clipfly.light .clipfly-emoji:active,
+.clipfly.light .clipfly-symbol:active,
+.clipfly.light .clipfly-text-button:active {
+    background-color: rgba(0, 0, 0, 0.035);
+}
+
+.clipfly.light .clipfly-tab:focus,
+.clipfly.light .clipfly-chip:focus,
+.clipfly.light .clipfly-emoji:focus,
+.clipfly.light .clipfly-symbol:focus,
+.clipfly.light .clipfly-kaomoji:focus,
+.clipfly.light .clipfly-text-button:focus,
+.clipfly.light .clipfly-card:focus {
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.9);
+}
+
+.clipfly.light .clipfly-search {
+    border-color: rgba(0, 0, 0, 0.08);
+    background-color: rgba(255, 255, 255, 0.75);
+    box-shadow: inset 0 -1px 0 0 rgba(0, 0, 0, 0.45);
+    color: rgba(0, 0, 0, 0.9);
+    caret-color: rgba(0, 0, 0, 0.9);
+}
+
+.clipfly.light .clipfly-search:focus {
+    background-color: #ffffff;
+    box-shadow: inset 0 -2px 0 0 -st-accent-color;
+}
+
+.clipfly.light .clipfly-search StLabel,
+.clipfly.light .clipfly-search-icon,
+.clipfly.light .clipfly-empty-body,
+.clipfly.light .clipfly-section-title {
+    color: rgba(0, 0, 0, 0.6);
+}
+
+.clipfly.light .clipfly-card,
+.clipfly.light .clipfly-kaomoji {
+    border-color: rgba(0, 0, 0, 0.07);
+    background-color: rgba(255, 255, 255, 0.75);
+}
+
+.clipfly.light .clipfly-card:hover,
+.clipfly.light .clipfly-kaomoji:hover {
+    background-color: rgba(249, 249, 249, 0.5);
+}
+
+.clipfly.light .clipfly-card:active {
+    background-color: rgba(249, 249, 249, 0.3);
+}
+
+.clipfly.light .clipfly-card:hover .clipfly-card-action,
+.clipfly.light .clipfly-card:focus .clipfly-card-action {
+    color: rgba(0, 0, 0, 0.7);
+}
+
+.clipfly.light .clipfly-card .clipfly-card-action:hover {
+    background-color: rgba(0, 0, 0, 0.07);
+    color: rgba(0, 0, 0, 0.9);
+}
+
+.clipfly.light .clipfly-card .clipfly-card-action.pinned {
+    color: -st-accent-color;
+}
+
+.clipfly.light .clipfly-strip {
+    border-color: rgba(0, 0, 0, 0.08);
+}
