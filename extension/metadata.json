@@ -1,7 +1,7 @@
 {
     "uuid": "clipfly@martoto.github.io",
     "name": "Clipfly",
-    "description": "Windows 11-style clipboard flyout. Super+V opens your clipboard history next to the text cursor: pick an item to paste it, pin the ones you want to keep. Super+. opens the emoji, kaomoji and symbol picker.\n\nRequires the clipflyd daemon from the project page.",
+    "description": "A Windows 11-style clipboard flyout that opens next to the text cursor. Pick an item from your clipboard history to paste it into the window you were typing in, and pin the ones you want to keep. Also an emoji, kaomoji and symbol picker (Super+.).\n\n* Keeps text with its formatting, images and copied files\n* Search the history by typing\n* Choose a shortcut for the clipboard history, such as Super+V, in the preferences\n\nClipboard access: Clipfly reads everything you copy, except what password managers mark as secret, and keeps it in ~/.local/share/clipfly until you delete it. Nothing leaves your computer.",
     "shell-version": ["51"],
     "url": "https://github.com/Martoto/clipfly",
     "settings-schema": "org.gnome.shell.extensions.clipfly"

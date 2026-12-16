@@ -2,7 +2,7 @@
 <schemalist>
   <schema id="org.gnome.shell.extensions.clipfly" path="/org/gnome/shell/extensions/clipfly/">
     <key name="toggle-clipboard" type="as">
-      <default>['&lt;Super&gt;v']</default>
+      <default>[]</default>
       <summary>Open the flyout on the clipboard history</summary>
     </key>
     <key name="toggle-emoji" type="as">
@@ -22,6 +22,10 @@
     <key name="recent" type="as">
       <default>[]</default>
       <summary>Recently picked emoji (e), kaomoji (k) and symbols (s), newest first, prefixed by kind</summary>
+    </key>
+    <key name="welcome-shown" type="b">
+      <default>false</default>
+      <summary>Whether the notification asking to choose a shortcut was shown</summary>
     </key>
     <key name="displaced-shortcuts" type="a{sas}">
       <default>{}</default>

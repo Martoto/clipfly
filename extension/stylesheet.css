@@ -7,9 +7,21 @@
     border-radius: 9px;
     border: 1px solid rgba(255, 255, 255, 0.1);
     background-color: rgba(44, 44, 44, 0.985);
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
     color: #ffffff;
     font-size: 10.5pt;
+}
+
+/* Hover and press fade instead of switching at once. */
+.clipfly-tab,
+.clipfly-chip,
+.clipfly-emoji,
+.clipfly-symbol,
+.clipfly-kaomoji,
+.clipfly-text-button,
+.clipfly-card,
+.clipfly-card-action {
+    transition-duration: 150ms;
 }
 
 /* Tab bar; its empty area is the drag handle. */
@@ -174,9 +186,45 @@
     color: -st-accent-color;
 }
 
+/* "Formatted text" under a text preview, or an image without a preview. */
+.clipfly-badge {
+    padding-top: 6px;
+    spacing: 5px;
+    font-size: 9pt;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.clipfly-badge StIcon {
+    icon-size: 12px;
+}
+
+.clipfly-files {
+    spacing: 12px;
+}
+
+.clipfly-file-icon {
+    icon-size: 32px;
+}
+
+.clipfly-file-name {
+    font-weight: bold;
+}
+
+.clipfly-file-detail {
+    padding-top: 2px;
+    font-size: 9pt;
+    color: rgba(255, 255, 255, 0.6);
+}
+
 .clipfly-empty {
     padding: 0 40px 40px 40px;
     spacing: 6px;
+}
+
+.clipfly-empty-icon {
+    icon-size: 48px;
+    margin-bottom: 8px;
+    color: rgba(255, 255, 255, 0.3);
 }
 
 .clipfly-empty-title {
@@ -308,8 +356,14 @@
 .clipfly.light .clipfly-search StLabel,
 .clipfly.light .clipfly-search-icon,
 .clipfly.light .clipfly-empty-body,
-.clipfly.light .clipfly-section-title {
+.clipfly.light .clipfly-section-title,
+.clipfly.light .clipfly-badge,
+.clipfly.light .clipfly-file-detail {
     color: rgba(0, 0, 0, 0.6);
+}
+
+.clipfly.light .clipfly-empty-icon {
+    color: rgba(0, 0, 0, 0.25);
 }
 
 .clipfly.light .clipfly-card,

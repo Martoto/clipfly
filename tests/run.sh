@@ -40,7 +40,9 @@ type_text() { local i; for ((i = 0; i < ${#1}; i++)); do PAUSE=0.05 key "${1:i:1
 click() { js "T.click(...T.centre('$1', ${2:-0})); 1" >/dev/null; sleep 0.5; }
 act() { timeout 10 "$S" gapplication action test.clipfly.App "$1" "'$2'"; sleep 0.4; }
 app_text() { cat "$sandbox/app-text"; }
-items() { js 'T.ext._daemon.items.map(i => (i.pinned ? "*" : "") + (i.preview || i.mime))'; }
+items() { js 'T.ext._store.items.map(i => (i.pinned ? "*" : "") + (i.preview || i.formats[0].mime))'; }
+saved() { js "JSON.parse(imports.gi.Shell.get_file_contents_utf8_sync('$sandbox/data/clipfly/index.json')).items.map(i => (i.pinned ? '*' : '') + i.preview)"; }
+dump() { act dump-clipboard "$sandbox/dump"; sleep 0.3; cat "$sandbox/dump"; }
 open_state() { js '[T.flyout.visible, T.flyout._tab]'; }
 wait_for() { # wait_for <description> <command...>: polls until the command succeeds
     local what=$1 i; shift
@@ -128,8 +130,8 @@ key Delete
 check 'Ctrl+P pins, Delete removes the focused item' '["*first","second"]' "$(items)"
 click clipfly-text-button
 check 'Clear all keeps pinned items' '["*first"]' "$(items)"
-check 'the daemon agrees' "([(uint64 3, uint32 0, true, 'first', 'text/plain', '', '', uint32 0, uint32 0)],)" \
-    "$("$S" gdbus call --session -d io.github.martoto.Clipfly -o /io/github/martoto/Clipfly -m io.github.martoto.Clipfly1.List | sed 's/uint64 [0-9]*/uint64 3/')"
+check 'and so does the history on disk' '["*first"]' "$(saved)"
+check 'with nothing else left in it' '1' "$(ls "$sandbox/data/clipfly/blobs" | wc -l)"
 key Escape
 
 # --- search
@@ -153,15 +155,14 @@ act set-text ''
 act copy-image "$assets/test.png"
 sleep 0.5
 check 'records a copied image as PNG with a thumbnail' '[1,"image/png",true]' \
-    "$(js 'const i = T.ext._daemon.items[0]; [i.kind, i.mime, i.thumbW > 0 && i.thumbW <= 640]')"
-blob=$(js 'T.ext._daemon.items[0].path' | tr -d '"')
+    "$(js 'const i = T.ext._store.items[0]; [i.kind, i.formats[0].mime, i.thumb_w > 0 && i.thumb_w <= 640]')"
+blob=$(js 'const s = T.ext._store; s.blob(s.items[0], "image/png").get_path()' | tr -d '"')
 act copy-text 'something else'
 key Super_L v
 key Down
 key Return
 sleep 0.4
-act report-clipboard "$sandbox/report"
-check 'pasting an image puts its bytes back on the clipboard' "image/png $(stat -c %s "$blob")" "$(cat "$sandbox/report")"
+check 'pasting an image puts its bytes back on the clipboard' "{\"image/png\":$(stat -c %s "$blob")}" "$(dump)"
 act copy-gif "$assets/test.gif"
 sleep 0.5
 act copy-text 'and another'
@@ -169,8 +170,68 @@ key Super_L v
 key Down
 key Return
 sleep 0.4
-act report-clipboard "$sandbox/report"
-check 'a GIF is kept and pasted as a GIF' "image/gif $(stat -c %s "$assets/test.gif")" "$(cat "$sandbox/report")"
+check 'a GIF is kept and pasted as a GIF' "{\"image/gif\":$(stat -c %s "$assets/test.gif")}" "$(dump)"
+
+# --- formatted text
+act set-text ''
+act copy-html '<p>Some <b>bold</b> text</p>'
+check 'keeps the HTML of formatted text' '["text/plain;charset=utf-8","text/html"]' \
+    "$(js 'T.ext._store.items[0].formats.map(f => f.mime)')"
+act copy-html '<span style="color: red">styled words</span>'
+check 'but not markup that only styles words' '["text/plain;charset=utf-8"]' \
+    "$(js 'T.ext._store.items[0].formats.map(f => f.mime)')"
+key Super_L v
+check 'a formatted item is marked as such' '[0,1]' \
+    "$(js '[...T.flyout._view._cards.values()].slice(0, 2).map(card => T.find("clipfly-badge", card).length)')"
+key Down
+key Return
+sleep 0.4
+check 'pastes formatted text as HTML' '{"text/html":"<p>Some <b>bold</b> text</p>"}' "$(dump)"
+key Super_L v
+key Shift_L Return
+sleep 0.4
+check 'Shift+Enter pastes it as plain text' '{"text/plain;charset=utf-8":"Some bold text"}' "$(dump)"
+check 'into the window' 'Some bold text' "$(app_text)"
+key Super_L v
+click clipfly-card-action 1
+sleep 0.4
+check 'so does its plain text button' '{"text/plain;charset=utf-8":"Some bold text"}' "$(dump)"
+
+# --- copied files
+mkdir -p "$sandbox/files"
+touch "$sandbox/files/a b.txt" "$sandbox/files/c.png"
+act set-text ''
+act copy-files "$sandbox/files/a b.txt\\n$sandbox/files/c.png"
+sleep 0.3
+check 'records copied files' '[2,2,"text/uri-list"]' \
+    "$(js 'const i = T.ext._store.items[0]; [i.kind, i.files, i.formats[0].mime]')"
+key Super_L v
+check 'shows the first name and how many more' '["a b.txt","and 1 more in /tmp"]' \
+    "$(js 'const card = T.flyout._view._list.get_first_child(); [T.find("clipfly-file-name", card)[0].text, T.find("clipfly-file-detail", card)[0].text.replace(/ in .*/, " in /tmp")]')"
+key Return
+sleep 0.4
+check 'pastes them as a URI list' "{\"text/uri-list\":\"file://$sandbox/files/a%20b.txt\\r\\nfile://$sandbox/files/c.png\\r\\n\"}" "$(dump)"
+act read-files "$sandbox/read"
+sleep 0.3
+check 'which GTK reads back as the files' "$sandbox/files/a b.txt
+$sandbox/files/c.png" "$(cat "$sandbox/read")"
+key Super_L v
+key Shift_L Return
+sleep 0.4
+check 'or as their paths with Shift' "$sandbox/files/a b.txt
+$sandbox/files/c.png" "$(app_text)"
+act copy-gnome-files "cut\\nfile://$sandbox/files/c.png"
+sleep 0.3
+js 'T.ext._bridge.formatFor(T.ext._store.items[0], false, true).then(([mime, bytes]) => (globalThis.R = [mime, new TextDecoder().decode(bytes.toArray())])); 1' >/dev/null
+sleep 0.2
+check 'cut files are pasted into file managers as a copy' \
+    "[\"x-special/gnome-copied-files\",[\"copy\",\"file://$sandbox/files/c.png\"]]" "$(js '[R[0], R[1].split(String.fromCharCode(10))]')"
+key Super_L v
+type_text 'png'
+check 'and found by name' '[2,2]' \
+    "$(js 'T.flyout._view._visibleCards().map(c => c._item.kind)')"
+key Escape
+key Escape
 
 # --- emoji, kaomoji
 act set-text ''
@@ -194,17 +255,45 @@ key Return
 sleep 0.7
 check 'without an input method the pick goes through the clipboard' '😀👋🏽:-)' "$(app_text)"
 check 'which does not enter the history' 'false' \
-    "$(js 'T.ext._daemon.items.some(i => i.preview === ":-)")')"
+    "$(js 'T.ext._store.items.some(i => i.preview === ":-)")')"
 check 'picks are remembered as recent' '["k:-)","e👋🏽","e😀"]' \
     "$(js 'T.ext._settings.get_strv("recent")')"
 key Escape
 check 'Escape closes' 'false' "$(js 'T.flyout.visible')"
 
+# --- animations
+"$S" gsettings set org.gnome.desktop.interface enable-animations true
+sleep 0.3
+PAUSE=0 key Super_L v
+check 'pops open' 'true' "$(js 'T.flyout.visible && T.flyout.scale_x < 1')"
+sleep 0.5
+check 'to full size' '[255,1,1,0]' "$(js '[T.flyout.opacity, T.flyout.scale_x, T.flyout.scale_y, T.flyout.translation_y]')"
+cards=$(js 'T.flyout._view._list.get_n_children()')
+key Delete
+sleep 0.5
+check 'a deleted card collapses, then goes' "$((cards - 1))" "$(js 'T.flyout._view._list.get_n_children()')"
+PAUSE=0 key Escape
+check 'fades out before hiding' '[true,0]' "$(js '[T.flyout.visible, Main.actionMode & 128]')"
+sleep 0.4
+check 'and hides' 'false' "$(js 'T.flyout.visible')"
+PAUSE=0.05 key Super_L v
+PAUSE=0.05 key Escape
+PAUSE=0.05 key Super_L v
+sleep 0.5
+check 'reopening while it closes ends open' '[true,255,1]' "$(js '[T.flyout.visible, T.flyout.opacity, T.flyout.scale_x]')"
+key Escape
+"$S" gsettings set org.gnome.desktop.interface enable-animations false
+sleep 0.3
+
 # --- persistence, disable
 before=$(items)
-"$S" pkill -x clipflyd
-act copy-text 'after restart'
-check 'history survives a daemon restart' "[\"after restart\",${before#[}" "$(items)"
+js 'Main.extensionManager.disableExtension("clipfly@martoto.github.io"); 1' >/dev/null
+sleep 0.3
+js 'Main.extensionManager.enableExtension("clipfly@martoto.github.io"); 1' >/dev/null
+sleep 0.5
+check 'history is read back from disk' "$before" "$(items)"
+act copy-text 'after reload'
+check 'and added to' "[\"after reload\",${before#[}" "$(items)"
 key Super_L v
 js 'Main.extensionManager.disableExtension("clipfly@martoto.github.io"); 1' >/dev/null
 sleep 0.5
@@ -226,7 +315,23 @@ key Super_L v
 check 'works again after re-enabling' '[true,"clipboard"]' "$(open_state)"
 key Escape
 
-check 'no errors logged by the shell' '' "$(grep -A4 -E 'JS ERROR|Clipfly:' "$log" | grep -B1 -A4 -i clipfly | head -20)"
+# --- first run, without a shortcut
+reenable() {
+    js 'Main.extensionManager.disableExtension("clipfly@martoto.github.io"); 1' >/dev/null
+    sleep 0.3
+    js 'Main.extensionManager.enableExtension("clipfly@martoto.github.io"); 1' >/dev/null
+    sleep 0.5
+}
+js 'T.ext._settings.set_strv("toggle-clipboard", []); T.ext._settings.reset("welcome-shown"); 1' >/dev/null
+reenable
+welcome='Main.messageTray.getSources().flatMap(s => s.notifications).filter(n => n.title.startsWith("Clipfly")).length'
+check 'with no shortcut set, a notification says to choose one' '1' "$(js "$welcome")"
+check 'and Super+V stays with GNOME' "['<Super>m', '<Super>v']" "$("$S" gsettings get org.gnome.shell.keybindings toggle-message-tray)"
+reenable
+check 'only once' '0' "$(js "$welcome")"
+
+check 'no errors logged by the shell' '' \
+    "$(grep -A4 -E 'JS ERROR|Clipfly:|Extension clipfly' "$log" | grep -B1 -A4 -i clipfly | head -20)"
 
 echo
 [ "$failures" -eq 0 ] && echo 'all passed' || echo "$failures failed"

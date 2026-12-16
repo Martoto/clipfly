@@ -13,6 +13,17 @@ import {PickerData, PickerView, RecentsView} from './pickerView.js';
 const ANCHOR_GAP = 8;
 const EDGE_MARGIN = 8;
 
+// Opening pops the flyout out of the anchor side with a slight overshoot.
+const OPEN_SCALE = 0.9;
+const OPEN_OFFSET = 10;
+const OPEN_MS = 280;
+const FADE_IN_MS = 140;
+const CLOSE_SCALE = 0.95;
+const CLOSE_MS = 140;
+// A newly selected tab slides in from the side of the previous one.
+const TAB_SLIDE_OFFSET = 24;
+const TAB_SLIDE_MS = 220;
+
 const TABS = [
     {id: 'recent', icon: 'document-open-recent-symbolic', title: 'Most recently used'},
     {id: 'emoji', icon: 'face-smile-symbolic', title: 'Emoji'},
@@ -24,16 +35,16 @@ const TABS = [
 /**
  * The flyout window: tab bar, search box and one view per tab.
  *
- * Emits `paste` with a history item, and `insert` with a string picked from
- * the emoji / kaomoji / symbol tabs.
+ * Emits `paste` with a history item and whether to paste it as plain text,
+ * and `insert` with a string picked from the emoji / kaomoji / symbol tabs.
  */
 export const Flyout = GObject.registerClass({
     Signals: {
-        'paste': {param_types: [GObject.TYPE_JSOBJECT]},
+        'paste': {param_types: [GObject.TYPE_JSOBJECT, GObject.TYPE_BOOLEAN]},
         'insert': {param_types: [GObject.TYPE_STRING]},
     },
 }, class Flyout extends St.BoxLayout {
-    _init(daemon, settings, dataDir) {
+    _init(store, settings, dataDir) {
         super._init({
             style_class: 'clipfly',
             orientation: Clutter.Orientation.VERTICAL,
@@ -41,7 +52,7 @@ export const Flyout = GObject.registerClass({
             visible: false,
         });
 
-        this._daemon = daemon;
+        this._store = store;
         this._settings = settings;
         this._data = new PickerData(dataDir);
         this._views = new Map();
@@ -49,6 +60,9 @@ export const Flyout = GObject.registerClass({
         this._tab = null;
         this._grab = null;
         this._resumeFocus = null;
+        // From opening until closing starts; the closing animation follows.
+        this._isOpen = false;
+        this._openedAbove = false;
         /** Whether the focused window had a text field on it when opened. */
         this.inputMethodFocus = false;
 
@@ -82,6 +96,7 @@ export const Flyout = GObject.registerClass({
         this.add_child(this._header);
 
         this._tabButtons = new Map();
+        this._indicators = new Map();
         for (const tab of TABS) {
             const box = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL});
             box.add_child(tab.icon
@@ -93,10 +108,13 @@ export const Flyout = GObject.registerClass({
                     y_align: Clutter.ActorAlign.CENTER,
                     y_expand: true,
                 }));
-            box.add_child(new St.Widget({
+            const indicator = new St.Widget({
                 style_class: 'clipfly-tab-indicator',
                 x_align: Clutter.ActorAlign.CENTER,
-            }));
+            });
+            indicator.set_pivot_point(0.5, 0.5);
+            box.add_child(indicator);
+            this._indicators.set(tab.id, indicator);
             const button = new St.Button({
                 style_class: 'clipfly-tab',
                 can_focus: true,
@@ -130,7 +148,7 @@ export const Flyout = GObject.registerClass({
     }
 
     toggle(tab) {
-        if (!this._grab)
+        if (!this._isOpen)
             this._open(tab);
         else if (this._tab === tab)
             this.close();
@@ -139,11 +157,21 @@ export const Flyout = GObject.registerClass({
     }
 
     close() {
-        if (!this.visible)
+        if (!this._isOpen)
             return;
+        this._isOpen = false;
         this._releaseGrab();
         this._setResumeFocus(null);
-        this.hide();
+        // Clicks go through to the windows below while it fades out.
+        this.reactive = false;
+        this.ease({
+            opacity: 0,
+            scale_x: CLOSE_SCALE,
+            scale_y: CLOSE_SCALE,
+            duration: CLOSE_MS,
+            mode: Clutter.AnimationMode.EASE_IN_QUAD,
+            onComplete: () => this.hide(),
+        });
     }
 
     /** Hands the keyboard back to the focused window while staying on screen. */
@@ -153,7 +181,7 @@ export const Flyout = GObject.registerClass({
     }
 
     resumeGrab() {
-        if (!this.visible || this._grab)
+        if (!this._isOpen || this._grab)
             return;
         this._takeGrab();
         if (this._resumeFocus)
@@ -172,20 +200,38 @@ export const Flyout = GObject.registerClass({
         else
             this.remove_style_class_name('light');
 
+        // Cut a closing animation short.
+        this.remove_all_transitions();
+        this.reactive = true;
         this._tab = null;
         this.show();
         this._selectTab(tab);
         this._place(anchor);
+        this._isOpen = true;
 
         this._takeGrab();
         this._focusDefault();
 
-        this.opacity = 0;
+        this.set_pivot_point(0.5, this._openedAbove ? 1 : 0);
+        this.set({
+            opacity: 0,
+            scale_x: OPEN_SCALE,
+            scale_y: OPEN_SCALE,
+            translation_y: this._openedAbove ? OPEN_OFFSET : -OPEN_OFFSET,
+        });
         this.ease({
             opacity: 255,
-            duration: 120,
+            duration: FADE_IN_MS,
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
         });
+        this.ease({
+            scale_x: 1,
+            scale_y: 1,
+            translation_y: 0,
+            duration: OPEN_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_BACK,
+        });
+        this._view.animateIn?.();
     }
 
     _takeGrab() {
@@ -207,6 +253,9 @@ export const Flyout = GObject.registerClass({
     _selectTab(id) {
         if (this._tab === id)
             return;
+        const ids = TABS.map(tab => tab.id);
+        const direction = Math.sign(ids.indexOf(id) - ids.indexOf(this._tab));
+        const sliding = this._isOpen && this._tab !== null;
         this._tab = id;
 
         for (const [tabId, button] of this._tabButtons) {
@@ -215,6 +264,13 @@ export const Flyout = GObject.registerClass({
             else
                 button.remove_style_class_name('selected');
         }
+        const indicator = this._indicators.get(id);
+        indicator.scale_x = 0;
+        indicator.ease({
+            scale_x: 1,
+            duration: TAB_SLIDE_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_BACK,
+        });
 
         let view = this._views.get(id);
         if (!view) {
@@ -231,6 +287,15 @@ export const Flyout = GObject.registerClass({
         view.setQuery('');
         view.show();
         view.activate();
+        if (sliding) {
+            view.set({opacity: 0, translation_x: direction * TAB_SLIDE_OFFSET});
+            view.ease({
+                opacity: 255,
+                translation_x: 0,
+                duration: TAB_SLIDE_MS,
+                mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            });
+        }
 
         if (this._grab)
             this._focusDefault();
@@ -239,8 +304,8 @@ export const Flyout = GObject.registerClass({
     _createView(id) {
         let view;
         if (id === 'clipboard') {
-            view = new ClipboardView(this._daemon);
-            view.connect('paste', (_view, item) => this.emit('paste', item));
+            view = new ClipboardView(this._store);
+            view.connect('paste', (_view, item, plain) => this.emit('paste', item, plain));
         } else {
             view = id === 'recent'
                 ? new RecentsView(this._data, this._settings)
@@ -291,12 +356,15 @@ export const Flyout = GObject.registerClass({
         }
         const area = Main.layoutManager.getWorkAreaForMonitor(monitor);
 
+        this._openedAbove = false;
         if (anchor) {
             x = anchor.x;
             y = anchor.y + anchor.height + ANCHOR_GAP;
             // No room below: flip above the anchor.
-            if (y + height > area.y + area.height - EDGE_MARGIN)
+            if (y + height > area.y + area.height - EDGE_MARGIN) {
                 y = anchor.y - height - ANCHOR_GAP;
+                this._openedAbove = true;
+            }
         } else {
             const frame = global.display.focus_window.get_frame_rect();
             x = frame.x + (frame.width - width) / 2;

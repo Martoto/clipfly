@@ -8,15 +8,10 @@ sandbox=${1:-/tmp/clipfly-test}
 uuid=clipfly@martoto.github.io
 
 rm -rf "$sandbox"
-mkdir -p "$sandbox"/{config,cache,run,bin} "$sandbox/data/gnome-shell/extensions" "$sandbox/data/dbus-1/services"
+mkdir -p "$sandbox"/{config,cache,run,bin} "$sandbox/data/gnome-shell/extensions"
 chmod 700 "$sandbox/run"
 ln -s "$repo/extension" "$sandbox/data/gnome-shell/extensions/$uuid"
 ln -s "$repo/tests/driver@clipfly.test" "$sandbox/data/gnome-shell/extensions/driver@clipfly.test"
-if [ -x "$repo/daemon/target/release/clipflyd" ]; then
-    sed "s|@BINDIR@|$repo/daemon/target/release|" \
-        "$repo/data/io.github.martoto.Clipfly.service.in" \
-        > "$sandbox/data/dbus-1/services/io.github.martoto.Clipfly.service"
-fi
 
 export XDG_CONFIG_HOME=$sandbox/config XDG_DATA_HOME=$sandbox/data \
        XDG_CACHE_HOME=$sandbox/cache XDG_RUNTIME_DIR=$sandbox/run
@@ -31,6 +26,9 @@ exec dbus-run-session -- bash -c '
     gsettings set org.gnome.desktop.interface enable-hot-corners false
     gsettings set org.gnome.desktop.notifications show-banners false
     gsettings set org.gnome.shell welcome-dialog-last-shown-version 999
+    # The shortcut the tests use; Clipfly ships without one.
+    gsettings --schemadir "$1/extension/schemas" set org.gnome.shell.extensions.clipfly \
+        toggle-clipboard "['"'<Super>v'"']"
     exec gnome-shell --headless --no-x11 --wayland-display clipfly-test \
         --virtual-monitor "${CLIPFLY_MONITOR:-1280x800}"
-' "$sandbox"
+' "$sandbox" "$repo"

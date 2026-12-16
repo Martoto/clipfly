@@ -2,26 +2,25 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
-import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {KIND_IMAGE} from './daemon.js';
+import {
+    FILES_MIMES, GNOME_FILES_MIME, HTML_MIME, IMAGE_MIMES, Kind, TEXT_MIME, TEXT_MIMES,
+    URI_LIST_MIME, decode, encode, maxBytes, parseUriList, uriToPath,
+} from './store.js';
 
-const TEXT_MIME = 'text/plain;charset=utf-8';
-const TEXT_MIMES = [TEXT_MIME, 'UTF8_STRING', 'text/plain', 'STRING'];
-// PNG first: it is what paste targets accept most widely. A GIF is kept as a
-// GIF only when the source offers nothing more portable.
-const IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/webp', 'image/bmp', 'image/gif'];
+Gio._promisify(Meta.Selection.prototype, 'transfer_async');
+
 // Set by password managers on secrets that must not be recorded.
 const SECRET_MIME = 'x-kde-passwordManagerHint';
 
-// The daemon ignores anything larger; do not even hand it over.
-const MAX_TEXT_BYTES = 4 << 20;
-const MAX_IMAGE_BYTES = 32 << 20;
-
 // Pasting needs Ctrl+Shift+V in these.
 const TERMINALS = /ptyxis|terminal|console|kgx|kitty|alacritty|\bfoot(client)?\b|wezterm|konsole|tilix|ghostty|terminator|guake/i;
+// Editors that only take plain text: formatted items are pasted as such.
+const PLAIN_TEXT_EDITORS = /\bcode\b|codium|gnome-text-editor|\bgedit\b|\bkate\b|kwrite|sublime_text|\bzed\b|jetbrains|emacs|neovide|gvim/i;
+// Takes copied files in the GNOME format; other applications in a URI list.
+const FILE_MANAGERS = /nautilus|nemo|caja/i;
 
 // Time for the focused window to get the keyboard back after the flyout's
 // grab is released, before keys are injected.
@@ -37,19 +36,18 @@ const HELD_MODIFIERS = Clutter.ModifierType.SUPER_MASK |
     Clutter.ModifierType.SHIFT_MASK;
 
 /**
- * Records clipboard changes into the daemon and puts history items back:
+ * Records clipboard changes into the store and puts history items back:
  * owns the clipboard with the item and injects the paste shortcut.
  */
 export class ClipboardBridge {
-    constructor(daemon) {
-        this._daemon = daemon;
+    constructor(store) {
+        this._store = store;
         this._cancellable = new Gio.Cancellable();
         this._ownSource = null;
+        // Keeps recordings in the order things were copied.
+        this._recording = Promise.resolve();
         // Separate so that a paste landing late cannot cancel an insert.
         this._timers = {paste: 0, insert: 0};
-
-        this._incomingDir = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'clipfly']);
-        GLib.mkdir_with_parents(this._incomingDir, 0o700);
 
         this._keyboard = global.stage.context.get_backend().get_default_seat()
             .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
@@ -68,23 +66,43 @@ export class ClipboardBridge {
         this._ownSource = null;
     }
 
-    /** Puts a history item on the clipboard and pastes it into the focused window. */
-    pasteItem(item) {
-        if (item.kind === KIND_IMAGE) {
-            Gio.File.new_for_path(item.path).load_bytes_async(this._cancellable, (file, result) => {
-                let bytes;
-                try {
-                    [bytes] = file.load_bytes_finish(result);
-                } catch (e) {
-                    this._report(e);
-                    return;
-                }
-                this._pasteBytes(item, item.mime, bytes);
-            });
-        } else {
-            this._daemon.getText(item.id,
-                text => this._pasteBytes(item, TEXT_MIME, encode(text)));
+    /**
+     * Puts a history item on the clipboard and pastes it into the focused
+     * window, as plain text if `plain` or if the window takes nothing else.
+     */
+    async pasteItem(item, plain) {
+        const window = global.display.focus_window;
+        const app = window ? `${window.get_wm_class()} ${window.get_wm_class_instance()}` : '';
+        try {
+            const [mime, bytes] = await this.formatFor(item,
+                plain || TERMINALS.test(app) || PLAIN_TEXT_EDITORS.test(app),
+                FILE_MANAGERS.test(app));
+            this._own(mime, bytes);
+        } catch (e) {
+            this._report(e);
+            return;
         }
+        this._store.touch(item);
+        this._whenReady('paste', () => this._sendPaste());
+    }
+
+    /**
+     * Resolves to the `[mime, bytes]` of the item to put on the clipboard.
+     * The shell can offer a single format, so this picks the one the paste
+     * target most likely wants.
+     */
+    async formatFor(item, plain, fileManager) {
+        if (item.kind === Kind.FILES) {
+            const list = await this._load(item, URI_LIST_MIME);
+            const uris = parseUriList(decode(list));
+            if (plain)
+                return [TEXT_MIME, encode(uris.map(uriToPath).join('\n'))];
+            if (fileManager)
+                return [GNOME_FILES_MIME, encode(['copy', ...uris].join('\n'))];
+            return [URI_LIST_MIME, list];
+        }
+        const mime = !plain && this._store.isFormatted(item) ? HTML_MIME : item.formats[0].mime;
+        return [mime, await this._load(item, mime)];
     }
 
     /**
@@ -125,67 +143,56 @@ export class ClipboardBridge {
         });
     }
 
+    async _load(item, mime) {
+        const [bytes] = await this._store.blob(item, mime).load_bytes_async(this._cancellable);
+        return bytes;
+    }
+
     _onOwnerChanged(type, source) {
         if (type !== Meta.SelectionType.SELECTION_CLIPBOARD ||
             !source || source === this._ownSource)
             return;
 
-        const mimes = source.get_mimetypes();
-        if (mimes.includes(SECRET_MIME))
+        const offered = source.get_mimetypes();
+        if (offered.includes(SECRET_MIME))
             return;
 
-        if (TEXT_MIMES.some(m => mimes.includes(m))) {
-            // A string is never longer in UTF-16 units than in UTF-8 bytes.
-            St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (_clipboard, text) => {
-                if (text && text.length <= MAX_TEXT_BYTES && !this._cancellable.is_cancelled())
-                    this._daemon.addText(text);
-            });
+        const first = mimes => mimes.find(mime => offered.includes(mime));
+        const files = first(FILES_MIMES);
+        const text = first(TEXT_MIMES);
+        const wanted = [files, text];
+        if (text && offered.includes(HTML_MIME))
+            wanted.push(HTML_MIME);
+        // An image only when there is no text, which would be preferred.
+        if (!files && !text)
+            wanted.push(first(IMAGE_MIMES));
+        const mimes = wanted.filter(Boolean);
+        if (!mimes.length)
             return;
+
+        // Started right away: a transfer reads from whoever owns the
+        // clipboard at the time.
+        const transfers = Promise.all(mimes.map(mime => this._transfer(mime)));
+        this._recording = this._recording
+            .then(() => transfers)
+            .then(contents => this._store.add(new Map(contents.filter(([, bytes]) => bytes))))
+            .catch(e => this._report(e));
+    }
+
+    // The bytes stay out of the JS heap, in a GLib.Bytes.
+    async _transfer(mime) {
+        const stream = Gio.MemoryOutputStream.new_resizable();
+        try {
+            // One byte past the limit, so that the store sees it is too large.
+            await this._selection.transfer_async(Meta.SelectionType.SELECTION_CLIPBOARD,
+                mime, maxBytes(mime) + 1, stream, this._cancellable);
+            if (!stream.is_closed())
+                stream.close(null);
+            return [mime, stream.steal_as_bytes()];
+        } catch (e) {
+            this._report(e);
+            return [mime, null];
         }
-
-        const mime = IMAGE_MIMES.find(m => mimes.includes(m));
-        if (mime)
-            this._captureImage(mime);
-    }
-
-    // Streams the image straight into a file the daemon picks up, so the
-    // bytes never enter the shell's JS heap.
-    _captureImage(mime) {
-        const path = GLib.build_filenamev([this._incomingDir, GLib.uuid_string_random()]);
-        const file = Gio.File.new_for_path(path);
-        const discard = () => file.delete_async(GLib.PRIORITY_DEFAULT, null, null);
-
-        file.create_async(Gio.FileCreateFlags.PRIVATE, GLib.PRIORITY_DEFAULT,
-            this._cancellable, (_file, createResult) => {
-                let stream;
-                try {
-                    stream = file.create_finish(createResult);
-                } catch (e) {
-                    this._report(e);
-                    return;
-                }
-                // One byte past the limit, so that an oversized image is cut
-                // short and refused by the daemon instead of filling the disk.
-                this._selection.transfer_async(Meta.SelectionType.SELECTION_CLIPBOARD,
-                    mime, MAX_IMAGE_BYTES + 1, stream, this._cancellable, (selection, transferResult) => {
-                        try {
-                            selection.transfer_finish(transferResult);
-                            if (!stream.is_closed())
-                                stream.close(null);
-                        } catch (e) {
-                            this._report(e);
-                            discard();
-                            return;
-                        }
-                        this._daemon.addImage(path, mime, discard);
-                    });
-            });
-    }
-
-    _pasteBytes(item, mime, bytes) {
-        this._own(mime, bytes);
-        this._daemon.touch(item.id);
-        this._whenReady('paste', () => this._sendPaste());
     }
 
     // Our own source is recognised in _onOwnerChanged and not recorded again.
@@ -244,11 +251,7 @@ export class ClipboardBridge {
     }
 
     _report(error) {
-        if (!error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+        if (!error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
             console.error(`Clipfly: ${error.message}`);
     }
-}
-
-function encode(text) {
-    return new GLib.Bytes(new TextEncoder().encode(text));
 }

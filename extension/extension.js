@@ -5,10 +5,11 @@ import Shell from 'gi://Shell';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 import {ClipboardBridge} from './clipboard.js';
-import {Daemon} from './daemon.js';
 import {Flyout} from './flyout.js';
+import {Store} from './store.js';
 
 const SHORTCUTS = {
     'toggle-clipboard': 'clipboard',
@@ -28,16 +29,16 @@ const RIVALS = [
 export default class ClipflyExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
-        this._daemon = new Daemon(this._settings);
-        this._bridge = new ClipboardBridge(this._daemon);
+        this._store = new Store(this._settings);
+        this._bridge = new ClipboardBridge(this._store);
         this._inserting = false;
 
-        this._flyout = new Flyout(this._daemon, this._settings, this.dir.get_child('data'));
+        this._flyout = new Flyout(this._store, this._settings, this.dir.get_child('data'));
         Main.layoutManager.addTopChrome(this._flyout);
 
-        this._flyout.connect('paste', (_flyout, item) => {
+        this._flyout.connect('paste', (_flyout, item, plain) => {
             this._flyout.close();
-            this._bridge.pasteItem(item);
+            this._bridge.pasteItem(item, plain);
         });
         // Picking an emoji keeps the flyout open: it lends the keyboard to
         // the window just long enough for the text to arrive.
@@ -65,6 +66,8 @@ export default class ClipflyExtension extends Extension {
                 Meta.KeyBindingFlags.IGNORE_AUTOREPEAT, modes,
                 () => this._flyout.toggle(tab));
         }
+
+        this._showWelcome();
     }
 
     disable() {
@@ -73,13 +76,35 @@ export default class ClipflyExtension extends Extension {
         this._settings.disconnectObject(this);
         this._restoreRivals();
 
+        this._welcome?.destroy();
         this._flyout.destroy();
         this._bridge.destroy();
-        this._daemon.destroy();
+        this._store.destroy();
         this._flyout = null;
         this._bridge = null;
-        this._daemon = null;
+        this._store = null;
         this._settings = null;
+    }
+
+    // The clipboard history has no shortcut until the user picks one: say
+    // where, once.
+    _showWelcome() {
+        if (this._settings.get_boolean('welcome-shown') ||
+            this._settings.get_strv('toggle-clipboard').length > 0)
+            return;
+        this._settings.set_boolean('welcome-shown', true);
+
+        const source = MessageTray.getSystemSource();
+        const notification = new MessageTray.Notification({
+            source,
+            title: 'Clipfly is recording your clipboard history',
+            body: 'Choose a keyboard shortcut to open it, such as Super+V.',
+            iconName: 'edit-paste-symbolic',
+        });
+        notification.addAction('Choose a shortcut', () => this.openPreferences());
+        notification.connect('destroy', () => (this._welcome = null));
+        this._welcome = notification;
+        source.addNotification(notification);
     }
 
     // Takes our shortcuts out of the rival settings while enabled, leaving

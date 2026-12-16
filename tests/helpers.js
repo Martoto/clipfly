@@ -52,16 +52,20 @@ globalThis.T = {
         }
         at(80 + 30 * steps, () => pointer.notify_button(now(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED));
     },
-    // Centre of the first actor with the style class, in stage coordinates.
-    centre(styleClass, index = 0) {
+    // The mapped actors with the style class under `root`.
+    find(styleClass, root = this.flyout) {
         const found = [];
         const visit = actor => {
             if (actor.has_style_class_name?.(styleClass) && actor.mapped)
                 found.push(actor);
             actor.get_children().forEach(visit);
         };
-        visit(this.flyout);
-        const extents = found[index].get_transformed_extents();
+        visit(root);
+        return found;
+    },
+    // Centre of the index-th actor with the style class, in stage coordinates.
+    centre(styleClass, index = 0) {
+        const extents = this.find(styleClass)[index].get_transformed_extents();
         return [Math.round(extents.origin.x + extents.size.width / 2),
             Math.round(extents.origin.y + extents.size.height / 2)];
     },
@@ -74,7 +78,7 @@ globalThis.T = {
             position: [flyout.x, flyout.y],
             mode: Main.actionMode,
             focus: focus ? `${focus.constructor.name}.${focus.style_class ?? ''}` : null,
-            cards: this.ext._daemon.items.map(item => [item.pinned ? 'pin' : '', item.preview || item.mime]),
+            cards: this.ext._store.items.map(item => [item.pinned ? 'pin' : '', item.preview || item.formats[0].mime]),
         });
     },
 };
