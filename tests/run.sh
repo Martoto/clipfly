@@ -326,6 +326,8 @@ js 'T.ext._settings.set_strv("toggle-clipboard", []); T.ext._settings.reset("wel
 reenable
 welcome='Main.messageTray.getSources().flatMap(s => s.notifications).filter(n => n.title.startsWith("Clipfly")).length'
 check 'with no shortcut set, a notification says to choose one' '1' "$(js "$welcome")"
+check 'with the Clipfly icon' 'true' \
+    "$(js 'Main.messageTray.getSources().flatMap(s => s.notifications).find(n => n.title.startsWith("Clipfly")).gicon.get_file().query_exists(null)')"
 check 'and Super+V stays with GNOME' "['<Super>m', '<Super>v']" "$("$S" gsettings get org.gnome.shell.keybindings toggle-message-tray)"
 reenable
 check 'only once' '0' "$(js "$welcome")"

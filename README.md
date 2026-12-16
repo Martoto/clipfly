@@ -1,3 +1,5 @@
+<img src="extension/icons/clipfly.svg" alt="" width="96" align="right">
+
 # Clipfly
 
 The Windows 11 clipboard flyout, for GNOME on Wayland.
@@ -70,7 +72,7 @@ gnome-extensions enable clipfly@martoto.github.io
 
 On a first install, log out and back in before enabling: a running shell does
 not notice new extensions on Wayland. `make zip` builds the zip that is
-uploaded to extensions.gnome.org.
+uploaded to extensions.gnome.org, `make icon` the PNG icon that goes with it.
 
 ## How it works
 

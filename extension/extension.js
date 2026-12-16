@@ -99,7 +99,7 @@ export default class ClipflyExtension extends Extension {
             source,
             title: 'Clipfly is recording your clipboard history',
             body: 'Choose a keyboard shortcut to open it, such as Super+V.',
-            iconName: 'edit-paste-symbolic',
+            gicon: new Gio.FileIcon({file: this.dir.resolve_relative_path('icons/clipfly.svg')}),
         });
         notification.addAction('Choose a shortcut', () => this.openPreferences());
         notification.connect('destroy', () => (this._welcome = null));
