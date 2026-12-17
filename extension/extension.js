@@ -74,7 +74,12 @@ export default class ClipflyExtension extends Extension {
         for (const name of Object.keys(SHORTCUTS))
             Main.wm.removeKeybinding(name);
         this._settings.disconnectObject(this);
-        this._restoreRivals();
+        // Locking the screen disables extensions too. Leave the rivals
+        // displaced then: handing GPaste its shortcut back makes it ask for
+        // it again through the GlobalShortcuts portal, a dialog the user
+        // finds open on every unlock.
+        if (!Main.sessionMode.isLocked)
+            this._restoreRivals();
 
         this._welcome?.destroy();
         this._flyout.destroy();
@@ -108,24 +113,28 @@ export default class ClipflyExtension extends Extension {
     }
 
     // Takes our shortcuts out of the rival settings while enabled, leaving
-    // their other shortcuts alone, and remembers what to put back.
+    // their other shortcuts alone, and remembers what to put back. Writes a
+    // rival's setting only when it changes, so re-enabling after a lock
+    // leaves the rivals untouched.
     _displaceRivals() {
-        this._restoreRivals();
-
         const ours = Object.keys(SHORTCUTS)
             .flatMap(name => this._settings.get_strv(name))
             .map(accelerator => accelerator.toLowerCase());
+        const before = this._settings.get_value('displaced-shortcuts').deepUnpack();
         const displaced = {};
         for (const [schema, key] of RIVALS) {
+            const id = `${schema} ${key}`;
             const settings = lookupSettings(schema, key);
             if (!settings)
                 continue;
-            const theirs = getAccelerators(settings, key);
+            const current = getAccelerators(settings, key);
+            const theirs = current.concat((before[id] ?? []).filter(a => !current.includes(a)));
             const taken = theirs.filter(a => ours.includes(a.toLowerCase()));
-            if (!taken.length)
-                continue;
-            displaced[`${schema} ${key}`] = taken;
-            setAccelerators(settings, key, theirs.filter(a => !taken.includes(a)));
+            const kept = theirs.filter(a => !taken.includes(a));
+            if (taken.length)
+                displaced[id] = taken;
+            if (kept.length !== current.length || kept.some((a, i) => a !== current[i]))
+                setAccelerators(settings, key, kept);
         }
         this._settings.set_value('displaced-shortcuts',
             new GLib.Variant('a{sas}', displaced));

@@ -305,9 +305,22 @@ if "$S" gsettings list-schemas | grep -qx org.gnome.GPaste; then
     js 'Main.extensionManager.enableExtension("clipfly@martoto.github.io"); 1' >/dev/null
     sleep 0.5
     check 'GPaste gives up Super+V' "''" "$("$S" gsettings get org.gnome.GPaste show-history)"
+    # The lock screen disables and re-enables the extension; GPaste re-asks
+    # for its shortcuts through a portal dialog whenever its setting is written.
+    js 'T.rivalWrites = 0; T.gpaste = new imports.gi.Gio.Settings({schema_id: "org.gnome.GPaste"});
+        T.gpaste.connect("changed::show-history", () => T.rivalWrites++); 1' >/dev/null
+    js 'Main.sessionMode.pushMode("unlock-dialog"); 1' >/dev/null
+    sleep 0.5
+    active='Main.extensionManager.lookup("clipfly@martoto.github.io").state === 1'
+    check 'locking disables it' 'false' "$(js "$active")"
+    js 'Main.sessionMode.popMode("unlock-dialog"); 1' >/dev/null
+    sleep 0.5
+    check 'a lock and unlock leave GPaste alone' "true 0 ''" \
+        "$(js "$active") $(js 'T.rivalWrites') $("$S" gsettings get org.gnome.GPaste show-history)"
     js 'Main.extensionManager.disableExtension("clipfly@martoto.github.io"); 1' >/dev/null
     sleep 0.5
     check 'and gets it back on disable' "'<Super>v'" "$("$S" gsettings get org.gnome.GPaste show-history)"
+    check 'with a single write' '1' "$(js 'T.rivalWrites')"
 fi
 js 'Main.extensionManager.enableExtension("clipfly@martoto.github.io"); 1' >/dev/null
 sleep 0.5

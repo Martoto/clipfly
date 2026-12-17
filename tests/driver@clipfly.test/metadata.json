@@ -2,5 +2,6 @@
     "uuid": "driver@clipfly.test",
     "name": "Clipfly test driver",
     "description": "Enables unsafe mode in the throwaway headless test shell so tests can use org.gnome.Shell.Eval and screenshots. Never install this in a real session.",
-    "shell-version": ["51"]
+    "shell-version": ["51"],
+    "session-modes": ["user", "unlock-dialog"]
 }
