@@ -36,13 +36,13 @@ export default class ClipflyExtension extends Extension {
         this._flyout = new Flyout(this._store, this._settings, this.dir.get_child('data'));
         Main.layoutManager.addTopChrome(this._flyout);
 
-        this._flyout.connect('paste', (_flyout, item, plain) => {
+        this._flyout.connectObject('paste', (_flyout, item, plain) => {
             this._flyout.close();
             this._bridge.pasteItem(item, plain);
-        });
+        }, this);
         // Picking an emoji keeps the flyout open: it lends the keyboard to
         // the window just long enough for the text to arrive.
-        this._flyout.connect('insert', (_flyout, text) => {
+        this._flyout.connectObject('insert', (_flyout, text) => {
             if (this._inserting)
                 return;
             this._inserting = true;
@@ -51,7 +51,7 @@ export default class ClipflyExtension extends Extension {
                 this._inserting = false;
                 this._flyout.resumeGrab();
             });
-        });
+        }, this);
 
         this._displaceRivals();
         this._settings.connectObject(
@@ -81,7 +81,10 @@ export default class ClipflyExtension extends Extension {
         if (!Main.sessionMode.isLocked)
             this._restoreRivals();
 
+        this._welcome?.disconnectObject(this);
         this._welcome?.destroy();
+        this._welcome = null;
+        this._flyout.disconnectObject(this);
         this._flyout.destroy();
         this._bridge.destroy();
         this._store.destroy();
@@ -107,8 +110,11 @@ export default class ClipflyExtension extends Extension {
             gicon: new Gio.FileIcon({file: this.dir.resolve_relative_path('icons/clipfly.svg')}),
         });
         notification.addAction('Choose a shortcut', () => this.openPreferences());
-        notification.connect('destroy', () => (this._welcome = null));
         this._welcome = notification;
+        this._welcome.connectObject('destroy', () => {
+            notification.disconnectObject(this);
+            this._welcome = null;
+        }, this);
         source.addNotification(notification);
     }
 
